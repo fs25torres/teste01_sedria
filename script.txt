@@ -1,0 +1,241 @@
+import pygame
+from player import Sedria
+from controller import Controller
+
+pygame.init()
+
+WIDTH, HEIGHT = 800, 600
+screen = pygame.display.set_mode((WIDTH, HEIGHT))
+pygame.display.set_caption("Teste da Sédria")
+
+clock = pygame.time.Clock()
+controller = Controller()
+
+# GRUPO DE SPRITES
+x = -200
+y = 100
+sedria = Sedria((WIDTH // 2 + x, HEIGHT // 2 + y))
+all_sprites = pygame.sprite.Group(sedria)
+
+running = True
+while running:
+    for event in pygame.event.get():
+        if event.type == pygame.QUIT:
+            running = False
+
+    controller.update()
+    all_sprites.update(controller)
+
+    screen.fill((20, 20, 20))
+    all_sprites.draw(screen)
+
+    pygame.display.update()
+    clock.tick(45)
+
+pygame.quit()
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+import pygame
+from animation import AnimationManager 
+
+class Sedria(pygame.sprite.Sprite):
+    def __init__(self, pos):
+        super().__init__()
+
+        base = "assets/move_animation"
+        self.anim = AnimationManager(base, speed=1.5)
+
+        self.direction = "right"
+        self.speed = 5  # CORRIDA RÁPIDA E SUAVE
+
+        self.attacking = False
+        self.jumping = False
+
+        self.image = self.anim.animations["idle_right"][0]
+        self.rect = self.image.get_rect(center=pos)
+
+
+    def update(self, controller):
+        moving = False
+
+        # =================== CHUTE ===================
+        if controller.attack and not self.attacking and not self.jumping:
+            self.attacking = True
+            self.anim.play(f"chute_{self.direction}")
+
+        if self.attacking:
+            frame = self.anim.update(loop=False)
+            if self.anim.finished:
+                self.attacking = False
+                self.anim.play(f"idle_{self.direction}")
+            self.image = frame
+            return
+
+
+        # =================== SALTO ===================
+        if controller.jump and not self.jumping and not self.attacking:
+            self.jumping = True
+            self.jump_power = -12
+            self.horizontal_boost = 0
+
+            if controller.move_right or controller.move_left:
+                self.jump_power = -16
+                self.horizontal_boost = 4 if self.direction == "right" else -4
+
+            self.anim.play(f"jump_{self.direction}")
+
+
+        if self.jumping:
+            frame = self.anim.update(loop=False)
+
+            self.rect.y += self.jump_power
+            self.jump_power += 1  # gravidade
+            self.rect.x += self.horizontal_boost
+
+            if self.anim.finished or self.rect.y >= 100:
+                self.jumping = False
+                self.rect.y = 100
+                self.anim.play(f"idle_{self.direction}")
+
+            self.image = frame
+            return
+
+
+        # =================== MOVIMENTO NORMAL ===================
+        if controller.move_right:
+            self.rect.x += self.speed
+            self.direction = "right"
+            moving = True
+            self.anim.play("run_right")
+
+        elif controller.move_left:
+            self.rect.x -= self.speed
+            self.direction = "left"
+            moving = True
+            self.anim.play("run_left")
+
+        if not moving:
+            self.anim.play(f"idle_{self.direction}")
+
+        self.image = self.anim.update(loop=True)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+import pygame, os
+
+class AnimationManager:
+    def __init__(self, base_path, speed=1.8):  # velocidade da animação melhorada
+        self.animations = {}
+        self.current_animation = None
+        self.frame_index = 0
+        self.speed = speed
+        self.finished = False
+        self.load_all(base_path)
+
+    # carrega 0001.png até 0127.png
+    def load_frames(self, path):
+        frames = []
+        for i in range(1, 500):
+            file = os.path.join(path, f"{i:04}.png")
+            if not os.path.exists(file):
+                break
+            frames.append(pygame.image.load(file).convert_alpha())
+        return frames
+
+    def load_all(self, base):
+        self.animations = {
+            "idle_right":  self.load_frames(f"{base}/idle_direita"),
+            "idle_left":   self.load_frames(f"{base}/idle_esquerda"),
+
+            "run_right":   self.load_frames(f"{base}/run_direita"),
+            "run_left":    self.load_frames(f"{base}/run_esquerda"),
+
+            "chute_right": self.load_frames(f"{base}/chute_direita"),
+            "chute_left":  self.load_frames(f"{base}/chute_esquerda"),
+
+            "jump_right":  self.load_frames(f"{base}/jump_direita"),
+            "jump_left":   self.load_frames(f"{base}/jump_esquerda"),
+        }
+
+    def play(self, name):
+        if self.current_animation != name:
+            self.current_animation = name
+            self.frame_index = 0
+            self.finished = False
+
+    def update(self, loop=True):
+        frames = self.animations[self.current_animation]
+        self.frame_index += self.speed
+
+        if self.frame_index >= len(frames):
+            if loop:
+                self.frame_index = 0
+                self.finished = False
+            else:
+                self.frame_index = len(frames) - 1
+                self.finished = True
+
+        return frames[int(self.frame_index)]
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+import pygame
+
+class Controller:
+    def __init__(self):
+        self.move_left = False
+        self.move_right = False
+        self.attack = False
+        self.jump = False
+
+    def update(self):
+        keys = pygame.key.get_pressed()
+
+        self.move_left  = keys[pygame.K_a] or keys[pygame.K_LEFT]
+        self.move_right = keys[pygame.K_d] or keys[pygame.K_RIGHT]
+        self.attack     = keys[pygame.K_x]      # CHUTE
+        self.jump       = keys[pygame.K_SPACE]  # SALTO
+
+
